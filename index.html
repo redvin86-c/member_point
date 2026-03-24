@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoyalPoin — Sistem Member & Reward</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+
+  <!-- QRCode.js (generate QR) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- html5-qrcode (scanner) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- Firebase SDK v9 (compat) -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ========== LOADING SCREEN ========== -->
+<div id="loading-screen" class="loading-screen">
+  <div class="loading-logo">
+    <span class="logo-icon">◈</span>
+    <span>LoyalPoin</span>
+  </div>
+  <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+</div>
+
+<!-- ========== FIREBASE SETUP MODAL ========== -->
+<div id="firebase-modal" class="modal-overlay hidden">
+  <div class="modal-box setup-modal">
+    <div class="setup-header">
+      <span class="logo-icon">◈</span>
+      <h2>Konfigurasi Firebase</h2>
+      <p>Masukkan kredensial Firebase Anda untuk memulai</p>
+    </div>
+    <form id="firebase-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>API Key</label>
+          <input type="text" id="fb-apiKey" placeholder="AIzaSy..." required />
+        </div>
+        <div class="form-group">
+          <label>Auth Domain</label>
+          <input type="text" id="fb-authDomain" placeholder="project.firebaseapp.com" required />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Database URL</label>
+          <input type="text" id="fb-databaseURL" placeholder="https://project-default-rtdb.firebaseio.com" required />
+        </div>
+        <div class="form-group">
+          <label>Project ID</label>
+          <input type="text" id="fb-projectId" placeholder="my-project-id" required />
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Hubungkan Firebase</button>
+    </form>
+    <p class="setup-hint">💡 Lihat panduan setup di bawah halaman atau README.md</p>
+  </div>
+</div>
+
+<!-- ========== APP WRAPPER ========== -->
+<div id="app" class="app hidden">
+
+  <!-- SIDEBAR NAV -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <span class="logo-icon">◈</span>
+      <span class="brand-name">LoyalPoin</span>
+    </div>
+
+    <div class="nav-section">
+      <p class="nav-label">Kasir</p>
+      <a href="#" class="nav-item active" data-page="scan">
+        <span class="nav-icon">⬡</span> Scan Member
+      </a>
+      <a href="#" class="nav-item" data-page="member-view">
+        <span class="nav-icon">◉</span> Halaman Member
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <p class="nav-label">Admin</p>
+      <a href="#" class="nav-item" data-page="admin-members">
+        <span class="nav-icon">⬢</span> Kelola Member
+      </a>
+      <a href="#" class="nav-item" data-page="admin-rewards">
+        <span class="nav-icon">◆</span> Kelola Hadiah
+      </a>
+      <a href="#" class="nav-item" data-page="admin-transactions">
+        <span class="nav-icon">◈</span> Riwayat
+      </a>
+      <a href="#" class="nav-item" data-page="admin-settings">
+        <span class="nav-icon">⬡</span> Pengaturan
+      </a>
+    </div>
+
+    <div class="sidebar-footer">
+      <button id="reset-firebase-btn" class="btn btn-ghost btn-sm">Ganti Firebase</button>
+    </div>
+  </nav>
+
+  <!-- MOBILE TOP BAR -->
+  <header class="topbar">
+    <button id="menu-toggle" class="menu-btn">☰</button>
+    <span class="topbar-title">LoyalPoin</span>
+    <div class="topbar-points" id="topbar-points"></div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content" id="main-content">
+
+    <!-- ===== PAGE: SCAN ===== -->
+    <section id="page-scan" class="page active">
+      <div class="page-header">
+        <h1>Scan Member</h1>
+        <p>Arahkan kamera ke QR Code member untuk mulai transaksi</p>
+      </div>
+
+      <div class="scan-layout">
+        <div class="scan-left">
+          <div class="qr-scanner-wrap">
+            <div id="qr-reader"></div>
+            <div class="scan-corner tl"></div>
+            <div class="scan-corner tr"></div>
+            <div class="scan-corner bl"></div>
+            <div class="scan-corner br"></div>
+          </div>
+          <button id="start-scan-btn" class="btn btn-primary btn-full">▶ Mulai Scan</button>
+          <button id="stop-scan-btn" class="btn btn-ghost btn-full hidden">■ Hentikan Scan</button>
+
+          <!-- Manual ID Input -->
+          <div class="divider-text">atau masukkan ID manual</div>
+          <div class="input-row">
+            <input type="text" id="manual-member-id" placeholder="Masukkan Member ID..." />
+            <button id="manual-search-btn" class="btn btn-secondary">Cari</button>
+          </div>
+        </div>
+
+        <div class="scan-right">
+          <!-- Member Card (hidden until scan) -->
+          <div id="member-card" class="member-card hidden">
+            <div class="member-card-header">
+              <div class="member-avatar" id="card-avatar">?</div>
+              <div>
+                <h3 id="card-name">—</h3>
+                <p class="member-id-text" id="card-id">—</p>
+              </div>
+              <button id="close-member-card" class="close-btn">✕</button>
+            </div>
+            <div class="points-display">
+              <span class="points-number" id="card-points">0</span>
+              <span class="points-label">Poin</span>
+            </div>
+
+            <!-- Transaction Form -->
+            <div class="transaction-form">
+              <h4>Tambah Transaksi</h4>
+              <div class="form-group">
+                <label>Nominal Transaksi (Rp)</label>
+                <input type="number" id="txn-amount" placeholder="contoh: 150000" min="0" />
+              </div>
+              <div class="poin-preview" id="poin-preview">
+                Poin yang akan didapat: <strong id="preview-points">0</strong>
+              </div>
+              <button id="add-transaction-btn" class="btn btn-primary btn-full">+ Tambah Poin</button>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="scan-empty" class="empty-state">
+            <div class="empty-icon">⬡</div>
+            <p>Belum ada member yang dipilih.<br/>Scan QR Code atau cari ID member.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PAGE: MEMBER VIEW ===== -->
+    <section id="page-member-view" class="page">
+      <div class="page-header">
+        <h1>Halaman Member</h1>
+        <p>Cari member untuk melihat poin, hadiah, dan riwayat</p>
+      </div>
+
+      <div class="member-view-search">
+        <input type="text" id="mv-search-input" placeholder="Cari ID atau nama member..." />
+        <button id="mv-search-btn" class="btn btn-primary">Cari</button>
+      </div>
+
+      <div id="mv-content" class="hidden">
+        <!-- Profile Bar -->
+        <div class="mv-profile-bar">
+          <div class="mv-avatar" id="mv-avatar">?</div>
+          <div class="mv-info">
+            <h2 id="mv-name">—</h2>
+            <p id="mv-id">—</p>
+          </div>
+          <div class="mv-points-badge">
+            <span id="mv-points">0</span>
+            <small>Poin</small>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="rewards-tab">Katalog Hadiah</button>
+          <button class="tab-btn" data-tab="history-tab">Riwayat</button>
+          <button class="tab-btn" data-tab="qr-tab">QR Code Saya</button>
+        </div>
+
+        <!-- Tab: Rewards -->
+        <div id="rewards-tab" class="tab-content active">
+          <div class="rewards-grid" id="mv-rewards-grid">
+            <!-- Reward cards injected here -->
+          </div>
+        </div>
+
+        <!-- Tab: History -->
+        <div id="history-tab" class="tab-content">
+          <div class="history-list" id="mv-history-list">
+            <!-- History items injected here -->
+          </div>
+        </div>
+
+        <!-- Tab: QR Code -->
+        <div id="qr-tab" class="tab-content">
+          <div class="qr-display-wrap">
+            <div id="mv-qr-code"></div>
+            <p id="mv-qr-label">—</p>
+            <button id="mv-download-qr" class="btn btn-secondary">⬇ Download QR Code</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="mv-empty" class="empty-state">
+        <div class="empty-icon">◉</div>
+        <p>Masukkan ID atau nama member untuk melihat detail.</p>
+      </div>
+    </section>
+
+    <!-- ===== PAGE: ADMIN MEMBERS ===== -->
+    <section id="page-admin-members" class="page">
+      <div class="page-header">
+        <h1>Kelola Member</h1>
+        <p>Tambah, lihat, dan hapus member</p>
+        <button id="open-add-member-btn" class="btn btn-primary">+ Tambah Member</button>
+      </div>
+
+      <div class="search-bar-wrap">
+        <input type="text" id="member-search" placeholder="Cari nama atau ID member..." />
+      </div>
+
+      <div class="data-table-wrap">
+        <table class="data-table" id="members-table">
+          <thead>
+            <tr>
+              <th>Avatar</th>
+              <th>Nama</th>
+              <th>ID Member</th>
+              <th>Total Poin</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="members-tbody">
+            <!-- Rows injected -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== PAGE: ADMIN REWARDS ===== -->
+    <section id="page-admin-rewards" class="page">
+      <div class="page-header">
+        <h1>Kelola Hadiah</h1>
+        <p>Buat dan atur katalog hadiah untuk member</p>
+        <button id="open-add-reward-btn" class="btn btn-primary">+ Tambah Hadiah</button>
+      </div>
+
+      <div class="rewards-grid admin-rewards-grid" id="admin-rewards-grid">
+        <!-- Reward cards injected -->
+      </div>
+    </section>
+
+    <!-- ===== PAGE: ADMIN TRANSACTIONS ===== -->
+    <section id="page-admin-transactions" class="page">
+      <div class="page-header">
+        <h1>Riwayat Transaksi</h1>
+        <p>Semua transaksi poin dan penukaran hadiah</p>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="txn-tab">Transaksi Poin</button>
+        <button class="tab-btn" data-tab="redeem-tab">Penukaran Hadiah</button>
+      </div>
+
+      <div id="txn-tab" class="tab-content active">
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Waktu</th><th>Member</th><th>Nominal</th><th>Poin Didapat</th></tr>
+            </thead>
+            <tbody id="txn-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="redeem-tab" class="tab-content">
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Waktu</th><th>Member</th><th>Hadiah</th><th>Poin Dikurangi</th></tr>
+            </thead>
+            <tbody id="redeem-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PAGE: ADMIN SETTINGS ===== -->
+    <section id="page-admin-settings" class="page">
+      <div class="page-header">
+        <h1>Pengaturan</h1>
+        <p>Konfigurasi sistem poin dan aplikasi</p>
+      </div>
+
+      <div class="settings-card">
+        <h3>⚙ Rasio Poin</h3>
+        <p>Tentukan berapa rupiah yang dibutuhkan untuk mendapatkan 1 poin.</p>
+        <div class="settings-row">
+          <label>1 Poin = Rp</label>
+          <input type="number" id="settings-ratio" min="1000" step="1000" value="10000" />
+        </div>
+        <div class="settings-preview-text">
+          Contoh: Transaksi Rp 150.000 = <strong id="settings-preview">15</strong> poin
+        </div>
+        <button id="save-settings-btn" class="btn btn-primary">Simpan Pengaturan</button>
+      </div>
+
+      <div class="settings-card">
+        <h3>📊 Statistik Singkat</h3>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span id="stat-total-members">0</span>
+            <small>Total Member</small>
+          </div>
+          <div class="stat-box">
+            <span id="stat-total-txn">0</span>
+            <small>Total Transaksi</small>
+          </div>
+          <div class="stat-box">
+            <span id="stat-total-rewards">0</span>
+            <small>Total Hadiah</small>
+          </div>
+          <div class="stat-box">
+            <span id="stat-total-redeem">0</span>
+            <small>Penukaran</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ========== MODALS ========== -->
+
+<!-- Add Member Modal -->
+<div id="modal-add-member" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Tambah Member Baru</h3>
+      <button class="close-btn modal-close">✕</button>
+    </div>
+    <form id="form-add-member">
+      <div class="form-group">
+        <label>Nama Member</label>
+        <input type="text" id="new-member-name" placeholder="Nama lengkap..." required />
+      </div>
+      <div class="form-group">
+        <label>ID Member <span class="hint">(kosongkan untuk auto-generate)</span></label>
+        <input type="text" id="new-member-id" placeholder="contoh: MBR001" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Buat Member</button>
+    </form>
+  </div>
+</div>
+
+<!-- Add/Edit Reward Modal -->
+<div id="modal-add-reward" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="reward-modal-title">Tambah Hadiah</h3>
+      <button class="close-btn modal-close">✕</button>
+    </div>
+    <form id="form-add-reward">
+      <input type="hidden" id="edit-reward-id" />
+      <div class="form-group">
+        <label>Nama Hadiah</label>
+        <input type="text" id="reward-name" placeholder="contoh: Voucher Rp 50.000" required />
+      </div>
+      <div class="form-group">
+        <label>Poin Dibutuhkan</label>
+        <input type="number" id="reward-points" placeholder="contoh: 500" min="1" required />
+      </div>
+      <div class="form-group">
+        <label>Deskripsi (opsional)</label>
+        <input type="text" id="reward-desc" placeholder="Deskripsi singkat hadiah..." />
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Simpan Hadiah</button>
+    </form>
+  </div>
+</div>
+
+<!-- Confirm Redeem Modal -->
+<div id="modal-confirm-redeem" class="modal-overlay hidden">
+  <div class="modal-box modal-confirm">
+    <div class="confirm-icon">◆</div>
+    <h3>Konfirmasi Penukaran</h3>
+    <p id="confirm-redeem-text">Apakah Anda yakin ingin menukar hadiah ini?</p>
+    <div class="confirm-buttons">
+      <button id="confirm-redeem-yes" class="btn btn-primary">Ya, Tukar!</button>
+      <button id="confirm-redeem-no" class="btn btn-ghost">Batal</button>
+    </div>
+  </div>
+</div>
+
+<!-- Member QR Preview Modal -->
+<div id="modal-member-qr" class="modal-overlay hidden">
+  <div class="modal-box modal-qr">
+    <div class="modal-header">
+      <h3 id="qr-modal-name">QR Code Member</h3>
+      <button class="close-btn modal-close">✕</button>
+    </div>
+    <div id="modal-qr-container" class="qr-modal-display"></div>
+    <p id="qr-modal-id" class="qr-modal-id-text"></p>
+    <button id="modal-download-qr" class="btn btn-secondary btn-full">⬇ Download QR Code</button>
+  </div>
+</div>
+
+<!-- ========== TOAST NOTIFICATION ========== -->
+<div id="toast" class="toast hidden">
+  <span id="toast-icon">✓</span>
+  <span id="toast-message">Berhasil!</span>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
